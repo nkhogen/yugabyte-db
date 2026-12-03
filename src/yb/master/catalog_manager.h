@@ -1173,6 +1173,10 @@ class CatalogManager : public CatalogManagerIf, public SnapshotCoordinatorContex
     // Set the current committed config.
   Status GetCurrentConfig(consensus::ConsensusStatePB *cpb) const override;
 
+  // Returns the UUIDs of the masters that this master, as the sys catalog leader, can't catch up
+  // because the log entries they need have been garbage collected. Empty on a non-leader master.
+  Result<std::vector<std::string>> GetMastersUnableToCatchUp() const;
+
   // Return OK if this CatalogManager is a leader in a consensus configuration and if
   // the required leader state (metadata for tables and tablets) has
   // been successfully loaded into memory. CatalogManager must be

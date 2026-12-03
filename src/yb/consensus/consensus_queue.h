@@ -200,6 +200,11 @@ class PeerMessageQueue {
     // Whether the follower was detected to need remote bootstrap.
     bool needs_remote_bootstrap = false;
 
+    // Whether the log entries this follower needs next have been garbage collected from the
+    // leader's log, so it can't catch up through normal replication. Cleared once ops can be read
+    // for it again, or when it is marked for remote bootstrap.
+    bool unable_to_catch_up = false;
+
     // Number of times this peer attempted bootstrap from a closest non-leader peer
     // that resulted in a failure.
     uint32_t failed_bootstrap_attempts_from_non_leader = 0;
@@ -482,6 +487,10 @@ class PeerMessageQueue {
 
   std::vector<FollowerCommunicationTime> GetFollowerCommunicationTimes() const;
 
+  // Returns the UUIDs of the followers that this leader can't catch up because the log entries
+  // they need have been garbage collected. Empty when the queue isn't in leader mode.
+  std::vector<std::string> GetFollowersUnableToCatchUp() const;
+
   void SetNotificationStrandCgroup(Cgroup* cgroup);
 
  private:
@@ -594,6 +603,9 @@ class PeerMessageQueue {
 
   // Updates the metrics based on index math.
   void UpdateMetrics() REQUIRES(queue_lock_);
+
+  // Marks the peer as unable to catch up from the leader's log, if it is still tracked.
+  void MarkPeerUnableToCatchUp(const std::string& uuid) EXCLUDES(queue_lock_);
 
   void ClearUnlocked() REQUIRES(queue_lock_);
 

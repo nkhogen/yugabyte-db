@@ -243,6 +243,16 @@ class MasterClusterServiceImpl : public MasterServiceBase, public MasterClusterI
       for (const consensus::RaftPeerPB& master : masters) {
         resp->add_masters()->CopyFrom(master);
       }
+      auto unable_to_catch_up = server_->catalog_manager_impl()->GetMastersUnableToCatchUp();
+      if (unable_to_catch_up.ok()) {
+        for (const auto& uuid : *unable_to_catch_up) {
+          resp->add_unable_to_catch_up_uuids(uuid);
+        }
+      } else {
+        // Best effort: the peer list is still useful without this.
+        YB_LOG_EVERY_N_SECS(WARNING, 10)
+            << "Failed to get masters unable to catch up: " << unable_to_catch_up.status();
+      }
       rpc.RespondSuccess();
     } else {
       SetupErrorAndRespond(resp->mutable_error(), s, MasterErrorPB_Code_UNKNOWN_ERROR, &rpc);

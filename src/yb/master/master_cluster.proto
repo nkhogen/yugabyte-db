@@ -104,6 +104,11 @@ message ListMasterRaftPeersResponsePB {
   // Set only if there's an error in retrieving the list of servers or
   // in getting this server's own local registration information.
   optional MasterErrorPB error = 2;
+
+  // UUIDs of the masters that the responding master, as the leader, can't catch up because the
+  // log entries they need have been garbage collected. Such a master needs a remote bootstrap.
+  // Only the leader master fills this in; it is empty when a follower master responds.
+  repeated bytes unable_to_catch_up_uuids = 3;
 }
 
 // GetMasterRegistrationRequest/Response: get the instance id and

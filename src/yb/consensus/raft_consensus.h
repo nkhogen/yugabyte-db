@@ -191,6 +191,9 @@ class RaftConsensus : public std::enable_shared_from_this<RaftConsensus>,
 
   std::vector<FollowerCommunicationTime> GetFollowerCommunicationTimes() override;
 
+  // See PeerMessageQueue::GetFollowersUnableToCatchUp.
+  std::vector<std::string> GetFollowersUnableToCatchUp() const;
+
   PeerRole GetRoleUnlocked() const;
 
   PeerRole role() const override;

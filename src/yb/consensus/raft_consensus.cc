@@ -3213,6 +3213,10 @@ std::vector<FollowerCommunicationTime> RaftConsensus::GetFollowerCommunicationTi
   return queue_->GetFollowerCommunicationTimes();
 }
 
+std::vector<std::string> RaftConsensus::GetFollowersUnableToCatchUp() const {
+  return queue_->GetFollowersUnableToCatchUp();
+}
+
 void RaftConsensus::StartShutdown() {
   auto expected = ShutdownState::kNotStarted;
   if (!shutdown_state_.compare_exchange_strong(expected, ShutdownState::kStarted,

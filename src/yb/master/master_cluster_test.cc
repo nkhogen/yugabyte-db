@@ -140,6 +140,8 @@ TEST_F(ListMasterRaftPeersTest, LeaderServesRequestWhenCheckEnabled) {
   auto resp = ASSERT_RESULT(ListMasterRaftPeersOn(leader));
   ASSERT_FALSE(resp.has_error()) << resp.error().DebugString();
   EXPECT_EQ(resp.masters_size(), cluster_->num_masters());
+  // All masters are caught up, so none is reported as unable to catch up.
+  EXPECT_EQ(resp.unable_to_catch_up_uuids_size(), 0) << resp.DebugString();
 }
 
 TEST_F(ListMasterRaftPeersTest, FollowerRejectsRequestWhenCheckEnabled) {

@@ -104,6 +104,7 @@
 #include "yb/consensus/metadata.pb.h"
 #include "yb/consensus/opid_util.h"
 #include "yb/consensus/quorum_util.h"
+#include "yb/consensus/raft_consensus.h"
 
 #include "yb/dockv/doc_key.h"
 #include "yb/dockv/partition.h"
@@ -14011,6 +14012,13 @@ Status CatalogManager::GetCurrentConfig(consensus::ConsensusStatePB* cpb) const 
   *cpb = consensus->ConsensusState(CONSENSUS_CONFIG_COMMITTED);
 
   return Status::OK();
+}
+
+Result<std::vector<std::string>> CatalogManager::GetMastersUnableToCatchUp() const {
+  auto tablet_peer = sys_catalog_->tablet_peer();
+  SCHECK(tablet_peer, IllegalState, "Node $0 peer not initialized.", master_->fs_manager()->uuid());
+  auto consensus = VERIFY_RESULT(tablet_peer->GetRaftConsensus());
+  return consensus->GetFollowersUnableToCatchUp();
 }
 
 Status CatalogManager::DumpState(std::ostream* out, bool on_disk_dump) const {

@@ -186,7 +186,8 @@ std::string PeerMessageQueue::TrackedPeer::ToString() const {
       MonoTime::Now().GetDeltaSince(last_successful_communication_time).ToMilliseconds();
   return YB_STRUCT_TO_STRING(
       (peer, uuid), is_new, last_received, next_index, last_known_committed_idx,
-      is_last_exchange_successful, needs_remote_bootstrap, requested_wal_pin_info,
+      is_last_exchange_successful, needs_remote_bootstrap, unable_to_catch_up,
+      requested_wal_pin_info,
       (member_type, PeerMemberType_Name(member_type)), num_sst_files, last_applied,
       (last_successful_communication_time,
        std::to_string(time_since_last_communication_ms) + "ms ago"),
@@ -669,6 +670,7 @@ Status PeerMessageQueue::RequestForPeer(const string& uuid,
         std::string msg = Format("The logs necessary to catch up peer $0 have been "
                                  "garbage collected. The follower will never be able "
                                  "to catch up ($1)", uuid, result.status());
+        MarkPeerUnableToCatchUp(uuid);
         NotifyObserversOfFailedFollower(uuid, current_term, msg);
       }
       return result.status();
@@ -688,6 +690,8 @@ Status PeerMessageQueue::RequestForPeer(const string& uuid,
       if (PREDICT_FALSE(peer == nullptr)) {
         return STATUS(NotFound, "Peer not tracked.");
       }
+      // The ops this peer needs could be read, so it can catch up again.
+      peer->unable_to_catch_up = false;
 
       // The committed op id is capped below, see max_allowed_committed_op_id.
       peer->last_sent_committed_idx = std::min(
@@ -1618,6 +1622,8 @@ bool PeerMessageQueue::ResponseFromPeer(const std::string& peer_uuid,
           << response.ShortDebugString();
 
       peer->needs_remote_bootstrap = true;
+      // Remote bootstrap replaces the peer's log, so the missing entries no longer matter.
+      peer->unable_to_catch_up = false;
       // Since we received a response from the peer, we know it is alive. So we need to update
       // peer->last_successful_communication_time, otherwise, we will remove this peer from the
       // configuration if the remote bootstrap is not completed within
@@ -1839,6 +1845,14 @@ void PeerMessageQueue::UpdateMetrics() {
           - queue_state_.all_replicated_op_id.index);
   metrics_.num_in_progress_ops->set_value(queue_state_.last_appended.index
           - queue_state_.committed_op_id.index);
+}
+
+void PeerMessageQueue::MarkPeerUnableToCatchUp(const std::string& uuid) {
+  LockGuard lock(queue_lock_);
+  auto peer = FindPtrOrNull(peers_map_, uuid);
+  if (peer != nullptr) {
+    peer->unable_to_catch_up = true;
+  }
 }
 
 void PeerMessageQueue::DumpToHtml(std::ostream& out) const {
@@ -2173,6 +2187,20 @@ std::vector<FollowerCommunicationTime> PeerMessageQueue::GetFollowerCommunicatio
       continue;
     }
     result.emplace_back(peer_uuid, peer->last_successful_communication_time);
+  }
+  return result;
+}
+
+std::vector<std::string> PeerMessageQueue::GetFollowersUnableToCatchUp() const {
+  std::vector<std::string> result;
+  std::lock_guard lock(queue_lock_);
+  if (queue_state_.mode != Mode::LEADER) {
+    return result;
+  }
+  for (const auto& [peer_uuid, peer] : peers_map_) {
+    if (peer->unable_to_catch_up) {
+      result.push_back(peer_uuid);
+    }
   }
   return result;
 }
